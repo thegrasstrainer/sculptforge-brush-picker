@@ -2,6 +2,8 @@
 
 A pie-style brush picker for SculptForge on Windows. SculptForge's radial menus hold 8 brushes each; Brush Picker puts as many brushes as you like in a ring around the cursor, each with a rendered thumbnail and its name below.
 
+![Brush Picker open over a model in SculptForge, with the Clay slot highlighted under the pointer](screenshots/brush-picker-in-sculptforge.jpg)
+
 - **Hold to pick:** hold the key, point at a brush, let go. Let go over empty space to close without changing brush.
 - **Tap and click:** tap the key quickly and the picker stays open for a normal click.
 - **Any brush:** your own library brushes, the built-in pack and the core brushes (Standard, Clay, Move, Smooth…).
@@ -23,6 +25,8 @@ A pie-style brush picker for SculptForge on Windows. SculptForge's radial menus 
 5. Give **Brush Picker** a key in **Edit > Preferences > Hotkeys** (for example `T`), or put it in a radial menu slot in **Edit > Preferences > Input > Radial Menus**.
 
 ## Use
+
+<img src="screenshots/brush-picker-closeup.jpg" alt="Close-up of the Brush Picker: eleven brushes on one ring with thumbnails and names, Clay highlighted" width="420">
 
 | Do this | Result |
 | --- | --- |
