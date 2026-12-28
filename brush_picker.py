@@ -9,8 +9,8 @@ for when the 8-slot radial menus are not enough. Each slot shows the brush's thu
   * Adds the action "Brush Picker" (id brushpicker.open). Give it a key in Edit > Preferences > Hotkeys,
     or put it in a radial menu slot (Edit > Preferences > Input > Radial Menus).
   * Hold the key: the picker opens around the cursor; point at a brush and let go of the key to use it (let go over
-    nothing to just close). Or tap the key and click a brush. Esc, a right click, the centre button or a click
-    outside closes it. "hold_to_pick": false in brush_picker.json turns holding off (tap and click only).
+    nothing to just close). Or tap the key without moving and click a brush; pressing the key again then works as
+    holding it does. Esc, a right click, the centre button or a click outside closes it. "hold_to_pick": false in brush_picker.json turns holding off (tap and click only).
   * Core brushes (Standard, Clay, Move...) have no script command, so the picker selects them by pressing their key
     in Preferences > Hotkeys for you (your own binding, or else the Blender key style's default). A core brush with
     no key shows dimmed until you give it one. Keys are pressed into SculptForge's window, so a text field there
@@ -59,7 +59,8 @@ DEFAULT_CONFIG = {
     "hold_to_pick": True,
     "brushes": [],
 }
-HOLD_TAP_SECONDS = 0.25   # a key let go sooner than this was a tap: the picker stays open for a click
+HOLD_TAP_SECONDS = 0.25   # a key let go sooner than this, the pointer still, was a tap: the picker stays open for a click
+HOLD_MOVE_PIXELS = 8      # (at 100% scaling) the pointer moved further than this: a quick flick to a brush, not a tap
 
 # Your default list: used when brush_picker.json is missing or unreadable, and by "Reset to default list".
 DEFAULT_BRUSHES = [
@@ -602,8 +603,12 @@ class Picker:
         self.active_name = None
         self.pending = None
         self.pending_wait = 0
-        self.hold_vk = None
+        self.key_vk = None    # the picker's own key, when hold_to_pick is on
+        self.hold_vk = None   # that key, while it is held
+        self.pressed_again = False
         self.opened_at = 0.0
+        self.opened_pos = (0, 0)
+        self.move_px = HOLD_MOVE_PIXELS
         self.images = {}      # name -> (GDI+ image, mtime)
         self.selectable = []
         self.keys = []
@@ -657,13 +662,15 @@ class Picker:
         cfg = load_config()
         # Hold to pick: when the picker's own key is what opened it (it's down right now), letting go of it picks
         # the brush under the pointer. A quick tap leaves the picker open for a click instead.
-        self.hold_vk = None
+        self.key_vk = self.hold_vk = None
+        self.pressed_again = False
         self.opened_at = time.monotonic()
         if cfg.get("hold_to_pick", True):
             spec = _ui_settings()["shortcuts"].get(f"script.py.{PICKER_ID}.open")
             parsed = parse_key(spec) if spec else None
-            if parsed and user32.GetAsyncKeyState(parsed[1]) & 0x8000:
-                self.hold_vk = parsed[1]
+            self.key_vk = parsed[1] if parsed else None
+            if self.key_down():
+                self.hold_vk = self.key_vk
         self.items = [b for b in cfg.get("brushes", []) if isinstance(b, str) and b.strip()]
         if not self.items:
             print("Brush Picker: brush_picker.json lists no brushes.")
@@ -680,6 +687,7 @@ class Picker:
         owner = sf.ui.main_window_handle() or None
         dpi = user32.GetDpiForWindow(owner) if (user32.GetDpiForWindow and owner) else 96
         scale = (dpi or 96) / 96.0
+        self.move_px = HOLD_MOVE_PIXELS * scale
         self.size = max(24, int(cfg.get("item_size", 84) * scale))
         font_px = max(10, int(11 * scale))
         if self.thumbs_on:
@@ -712,6 +720,7 @@ class Picker:
 
         pt = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(pt))
+        self.opened_pos = (pt.x, pt.y)
         mi = MONITORINFO()
         mi.cbSize = ctypes.sizeof(MONITORINFO)
         user32.GetMonitorInfoW(user32.MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), ctypes.byref(mi))
@@ -728,8 +737,18 @@ class Picker:
         user32.ShowWindow(self.hwnd, SW_SHOW)
         user32.SetForegroundWindow(self.hwnd)
         user32.SetFocus(self.hwnd)
-        if self.timer is None:
-            self.timer = sf.ui.timer(self.pump, 15)
+        # Always a new timer: SculptForge stops one whose callback failed, and a picker without one never sees the key let go.
+        if self.timer is not None:
+            sf.ui.cancel_timer(self.timer)
+        self.timer = sf.ui.timer(self.pump, 15)
+
+    def key_down(self):
+        return bool(self.key_vk and user32.GetAsyncKeyState(self.key_vk) & 0x8000)
+
+    def pointer_moved(self):
+        pt = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        return math.hypot(pt.x - self.opened_pos[0], pt.y - self.opened_pos[1]) > self.move_px
 
     def pointer_hit(self):
         """The slot under the pointer right now (works without mouse movement, and for a hovering pen)."""
@@ -743,14 +762,21 @@ class Picker:
         if h != self.hot:
             self.hot = h
             user32.InvalidateRect(self.hwnd, None, False)
-        if user32.GetAsyncKeyState(self.hold_vk) & 0x8000:
+        if self.key_down():
             return   # still held
-        vk, self.hold_vk = self.hold_vk, None
-        if time.monotonic() - self.opened_at < HOLD_TAP_SECONDS:
-            return   # a tap: stay open, pick with a click
+        self.hold_vk = None
+        if (time.monotonic() - self.opened_at < HOLD_TAP_SECONDS and not self.pressed_again
+                and not self.pointer_moved()):
+            return   # a tap: stay open, pick with a click (or with the key again: watch_key)
         if h >= 0 and self.selectable[h]:
             self.pending = (self.items[h], self.keys[h])
         self.close()   # let go over nothing (or a dimmed slot): just close
+
+    def watch_key(self):
+        """The picker is open with its key up (a tap, or the key was let go before a busy SculptForge could open it):
+        pressing the key again holds it as usual, and letting go then always picks or closes."""
+        if self.key_down() and user32.GetForegroundWindow() in (self.hwnd, sf.ui.main_window_handle()):
+            self.hold_vk, self.pressed_again, self.opened_at = self.key_vk, True, time.monotonic()
 
     def give_focus_back(self):
         """Make SculptForge's main window the active one with the keyboard. Windows doesn't always do this by
@@ -777,10 +803,18 @@ class Picker:
 
     # ---- message pump, run by SculptForge between frames on its main thread
     def pump(self):
+        try:
+            self.step()
+        except Exception as e:   # (an error that got out would stop the timer, and the picker would hang open)
+            print("Brush Picker:", e)
+
+    def step(self):
         msg = wintypes.MSG()
         while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
+        if self.hwnd and not self.hold_vk:
+            self.watch_key()
         if self.hwnd and self.hold_vk:
             self.track_hold()   # may pick: before the pending pick below is handled
         if self.pending is not None:

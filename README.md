@@ -5,7 +5,7 @@ A pie-style brush picker for SculptForge on Windows. SculptForge's radial menus 
 ![Brush Picker open over a model in SculptForge, with the Clay slot highlighted under the pointer](screenshots/brush-picker-in-sculptforge.jpg)
 
 - **Hold to pick:** hold the key, point at a brush, let go. Let go over empty space to close without changing brush.
-- **Tap and click:** tap the key quickly and the picker stays open for a normal click.
+- **Tap and click:** tap the key quickly without moving the pointer and the picker stays open for a normal click.
 - **Any brush:** your own library brushes, the built-in pack and the core brushes (Standard, Clay, Move, Smooth…).
 - **Thumbnails:** each brush is rendered on a sphere by SculptForge's own headless renderer, in the background.
 - **Adjustable:** size, transparency, one ring or several.
@@ -14,7 +14,7 @@ A pie-style brush picker for SculptForge on Windows. SculptForge's radial menus 
 ## Requirements
 
 - Windows 10 or 11
-- SculptForge with Python scripting (tested with 0.16.14)
+- SculptForge with Python scripting (tested with 0.16.14 and a build of 0.16.26)
 
 ## Install
 
@@ -30,9 +30,10 @@ A pie-style brush picker for SculptForge on Windows. SculptForge's radial menus 
 
 | Do this | Result |
 | --- | --- |
-| Hold the key, point at a brush, let go | Switches to that brush and closes the picker |
+| Hold the key, point at a brush, let go (a quick flick works too) | Switches to that brush and closes the picker |
 | Let go over empty space or a dimmed slot | Closes without changing brush |
-| Tap the key (under a quarter second) | Picker stays open; click a brush |
+| Tap the key (under a quarter second, pointer still) | Picker stays open; click a brush |
+| Press the key again while the picker is open | Works like holding it: letting go picks a brush or closes |
 | Esc, right click, the centre button, or a click outside | Closes the picker |
 
 The **Brush Picker** panel (**File > Script > Brush Picker**) has these buttons:
